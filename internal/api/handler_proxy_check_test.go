@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Resinat/Resin/internal/netutil"
 	"github.com/Resinat/Resin/internal/node"
 	"github.com/Resinat/Resin/internal/probe"
 	"github.com/Resinat/Resin/internal/service"
@@ -53,8 +54,8 @@ func TestHandleNodeActionProxyCheck_NoBody(t *testing.T) {
 	// Set up a mock probe manager on the cp service.
 	cp.ProbeMgr = probe.NewProbeManager(probe.ProbeConfig{
 		Pool: cp.Pool,
-		Fetcher: func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
-			return []byte("ok"), 15 * time.Millisecond, nil
+		Fetcher: func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
+			return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 15 * time.Millisecond}, nil
 		},
 	})
 
@@ -90,8 +91,8 @@ func TestHandleNodeActionProxyCheck_WithBody(t *testing.T) {
 
 	cp.ProbeMgr = probe.NewProbeManager(probe.ProbeConfig{
 		Pool: cp.Pool,
-		Fetcher: func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
-			return []byte("response body with openai content"), 20 * time.Millisecond, nil
+		Fetcher: func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
+			return netutil.OutboundHTTPResult{Body: []byte("response body with openai content"), Latency: 20 * time.Millisecond}, nil
 		},
 	})
 
@@ -133,8 +134,8 @@ func TestHandleNodeActionProxyCheck_NodeNotFound(t *testing.T) {
 	srv, cp, _ := newControlPlaneTestServer(t)
 	cp.ProbeMgr = probe.NewProbeManager(probe.ProbeConfig{
 		Pool: cp.Pool,
-		Fetcher: func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
-			return []byte("ok"), 10 * time.Millisecond, nil
+		Fetcher: func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
+			return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 10 * time.Millisecond}, nil
 		},
 	})
 
@@ -222,8 +223,8 @@ func TestHandleCreateProxyCheckTask_NodeHashes(t *testing.T) {
 
 	cp.ProbeMgr = probe.NewProbeManager(probe.ProbeConfig{
 		Pool: cp.Pool,
-		Fetcher: func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
-			return []byte("ok"), 10 * time.Millisecond, nil
+		Fetcher: func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
+			return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 10 * time.Millisecond}, nil
 		},
 	})
 
@@ -282,8 +283,8 @@ func TestHandleCreateProxyCheckTask_ValidationError(t *testing.T) {
 	srv, cp, _ := newControlPlaneTestServer(t)
 	cp.ProbeMgr = probe.NewProbeManager(probe.ProbeConfig{
 		Pool: cp.Pool,
-		Fetcher: func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
-			return []byte("ok"), 10 * time.Millisecond, nil
+		Fetcher: func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
+			return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 10 * time.Millisecond}, nil
 		},
 	})
 
@@ -308,8 +309,8 @@ func TestHandleCreateProxyCheckTask_MutualExclusion(t *testing.T) {
 	srv, cp, _ := newControlPlaneTestServer(t)
 	cp.ProbeMgr = probe.NewProbeManager(probe.ProbeConfig{
 		Pool: cp.Pool,
-		Fetcher: func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
-			return []byte("ok"), 10 * time.Millisecond, nil
+		Fetcher: func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
+			return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 10 * time.Millisecond}, nil
 		},
 	})
 
@@ -355,8 +356,8 @@ func TestHandleCreateThenGetProxyCheckTask_NodeHashes(t *testing.T) {
 
 	cp.ProbeMgr = probe.NewProbeManager(probe.ProbeConfig{
 		Pool: cp.Pool,
-		Fetcher: func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
-			return []byte("ok"), 15 * time.Millisecond, nil
+		Fetcher: func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
+			return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 15 * time.Millisecond}, nil
 		},
 	})
 
@@ -433,8 +434,8 @@ func TestHandleCreateProxyCheckTask_NodeHashesPartialErrors(t *testing.T) {
 
 	cp.ProbeMgr = probe.NewProbeManager(probe.ProbeConfig{
 		Pool: cp.Pool,
-		Fetcher: func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
-			return []byte("ok"), 10 * time.Millisecond, nil
+		Fetcher: func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
+			return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 10 * time.Millisecond}, nil
 		},
 	})
 
@@ -487,8 +488,8 @@ func TestHandleCreateProxyCheckTask_AllFailed(t *testing.T) {
 	srv, cp, _ := newControlPlaneTestServer(t)
 	cp.ProbeMgr = probe.NewProbeManager(probe.ProbeConfig{
 		Pool: cp.Pool,
-		Fetcher: func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
-			return []byte("ok"), 10 * time.Millisecond, nil
+		Fetcher: func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
+			return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 10 * time.Millisecond}, nil
 		},
 	})
 
@@ -535,9 +536,9 @@ func TestHandleProxyCheckTask_ProgressDuringRun(t *testing.T) {
 	// Use a slow mock fetcher so we can observe intermediate progress.
 	cp.ProbeMgr = probe.NewProbeManager(probe.ProbeConfig{
 		Pool: cp.Pool,
-		Fetcher: func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
+		Fetcher: func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
 			time.Sleep(200 * time.Millisecond)
-			return []byte("ok"), 10 * time.Millisecond, nil
+			return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 10 * time.Millisecond}, nil
 		},
 	})
 
@@ -607,8 +608,8 @@ func TestHandleCreateProxyCheckTask_MaxCapacityEviction(t *testing.T) {
 	srv, cp, _ := newControlPlaneTestServer(t)
 	cp.ProbeMgr = probe.NewProbeManager(probe.ProbeConfig{
 		Pool: cp.Pool,
-		Fetcher: func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
-			return []byte("ok"), 5 * time.Millisecond, nil
+		Fetcher: func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
+			return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 5 * time.Millisecond}, nil
 		},
 	})
 
@@ -677,15 +678,15 @@ func TestHandleCreateProxyCheckTask_RawProxies(t *testing.T) {
 
 	cp.ProbeMgr = probe.NewProbeManager(probe.ProbeConfig{
 		Pool: cp.Pool,
-		Fetcher: func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
-			return []byte("ok"), 10 * time.Millisecond, nil
+		Fetcher: func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
+			return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 10 * time.Millisecond}, nil
 		},
 	})
 	// Set a mock raw checker that delegates to the probe manager's CheckProxy
 	// via a synthetic fetcher.
 	cp.RawProxyChecker = func(raw json.RawMessage, profile probe.TargetProfile, opts probe.ProxyCheckOptions) (*probe.ProxyScore, error) {
-		fetcher := func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
-			return []byte("raw-proxy-ok"), 5 * time.Millisecond, nil
+		fetcher := func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
+			return netutil.OutboundHTTPResult{Body: []byte("raw-proxy-ok"), Latency: 5 * time.Millisecond}, nil
 		}
 		return probe.CheckProxy(fetcher, node.Zero, profile, opts)
 	}
@@ -805,8 +806,8 @@ func TestHandleNodeActionProbeQuality_Success(t *testing.T) {
 	// Set up probe manager with runtime quality config.
 	cp.ProbeMgr = probe.NewProbeManager(probe.ProbeConfig{
 		Pool: cp.Pool,
-		Fetcher: func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
-			return []byte(`{"data": [{"id": "openai"}]}`), 15 * time.Millisecond, nil
+		Fetcher: func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
+			return netutil.OutboundHTTPResult{Body: []byte(`{"data": [{"id": "openai"}]}`), Latency: 15 * time.Millisecond}, nil
 		},
 		QualityCfg: &probe.QualityProbeConfig{
 			Profile: func() string { return "openai" },
@@ -842,8 +843,8 @@ func TestHandleNodeActionProbeQuality_NotFound(t *testing.T) {
 	srv, cp, _ := newControlPlaneTestServer(t)
 	cp.ProbeMgr = probe.NewProbeManager(probe.ProbeConfig{
 		Pool: cp.Pool,
-		Fetcher: func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
-			return []byte("ok"), 10 * time.Millisecond, nil
+		Fetcher: func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
+			return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 10 * time.Millisecond}, nil
 		},
 	})
 
@@ -914,7 +915,7 @@ func TestHandleTriggerAllQualityProbes_Success(t *testing.T) {
 	cp.ProbeMgr = probe.NewProbeManager(probe.ProbeConfig{
 		Pool:        cp.Pool,
 		Concurrency: 1,
-		Fetcher: func(h node.Hash, _ string) ([]byte, time.Duration, error) {
+		Fetcher: func(h node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
 			// Gate the first fetch of whichever node runs second
 			// (qualityCount already advanced to 2 for that node's turn).
 			if qualityCount.Load() == 2 {
@@ -924,7 +925,7 @@ func TestHandleTriggerAllQualityProbes_Success(t *testing.T) {
 					<-secondGate
 				})
 			}
-			return []byte("ok"), 10 * time.Millisecond, nil
+			return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 10 * time.Millisecond}, nil
 		},
 		OnProbeEvent: func(kind string) {
 			if kind == "quality" {
@@ -1047,8 +1048,8 @@ func TestHandleTriggerAllQualityProbes_NoCandidates(t *testing.T) {
 
 	cp.ProbeMgr = probe.NewProbeManager(probe.ProbeConfig{
 		Pool: cp.Pool,
-		Fetcher: func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
-			return []byte("ok"), 10 * time.Millisecond, nil
+		Fetcher: func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
+			return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 10 * time.Millisecond}, nil
 		},
 	})
 

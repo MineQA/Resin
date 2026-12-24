@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Resinat/Resin/internal/config"
+	"github.com/Resinat/Resin/internal/netutil"
 	"github.com/Resinat/Resin/internal/node"
 	"github.com/Resinat/Resin/internal/probe"
 	"github.com/Resinat/Resin/internal/subscription"
@@ -46,8 +47,8 @@ func newNodeAndProbeTestPool(t *testing.T, subMgr *topology.SubscriptionManager)
 }
 
 func newMockFetcher(body []byte, latency time.Duration, err error) probe.Fetcher {
-	return func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
-		return body, latency, err
+	return func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
+		return netutil.OutboundHTTPResult{Body: body, Latency: latency}, err
 	}
 }
 
@@ -58,8 +59,8 @@ func newMockRawChecker(body []byte, latency time.Duration, err error) RawProxyCh
 		if err != nil {
 			return nil, err
 		}
-		fetcher := func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
-			return body, latency, nil
+		fetcher := func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
+			return netutil.OutboundHTTPResult{Body: body, Latency: latency}, nil
 		}
 		return probe.CheckProxy(fetcher, node.Zero, profile, opts)
 	}
@@ -1385,9 +1386,9 @@ func TestCheckProbeQuality_BackgroundDisabledStillExecutes(t *testing.T) {
 		SubMgr: subMgr,
 		ProbeMgr: probe.NewProbeManager(probe.ProbeConfig{
 			Pool: pool,
-			Fetcher: func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
+			Fetcher: func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
 				callCount++
-				return []byte("ok"), 10 * time.Millisecond, nil
+				return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 10 * time.Millisecond}, nil
 			},
 			QualityCfg: &probe.QualityProbeConfig{
 				Enabled:  func() bool { return false }, // disabled
@@ -1436,8 +1437,8 @@ func TestTriggerAllQualityProbes_CountsCandidates(t *testing.T) {
 		SubMgr: subMgr,
 		ProbeMgr: probe.NewProbeManager(probe.ProbeConfig{
 			Pool: pool,
-			Fetcher: func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
-				return []byte("ok"), 10 * time.Millisecond, nil
+			Fetcher: func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
+				return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 10 * time.Millisecond}, nil
 			},
 		}),
 	}

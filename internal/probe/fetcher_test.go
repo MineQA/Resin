@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Resinat/Resin/internal/netutil"
 	"github.com/Resinat/Resin/internal/node"
 )
 
@@ -18,15 +19,15 @@ func TestDirectFetcher_HTTPFallbackLatencyNonZero(t *testing.T) {
 	defer srv.Close()
 
 	fetcher := DirectFetcher(func() time.Duration { return time.Second })
-	body, latency, err := fetcher(node.Zero, srv.URL)
+	result, err := fetcher(node.Zero, srv.URL)
 	if err != nil {
 		t.Fatalf("fetch failed: %v", err)
 	}
-	if string(body) != "ok" {
-		t.Fatalf("body: got %q, want %q", string(body), "ok")
+	if string(result.Body) != "ok" {
+		t.Fatalf("body: got %q, want %q", string(result.Body), "ok")
 	}
-	if latency <= 0 {
-		t.Fatalf("latency should be > 0, got %v", latency)
+	if result.Latency <= 0 {
+		t.Fatalf("latency should be > 0, got %v", result.Latency)
 	}
 }
 
@@ -110,8 +111,8 @@ func TestDirectResponseFetcher_InvalidTimeout(t *testing.T) {
 }
 
 func TestLegacyResponseFetcher_WrapsBodyAndLatency(t *testing.T) {
-	plain := Fetcher(func(_ node.Hash, url string) ([]byte, time.Duration, error) {
-		return []byte("hello"), 42 * time.Millisecond, nil
+	plain := Fetcher(func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
+		return netutil.OutboundHTTPResult{Body: []byte("hello"), Latency: 42 * time.Millisecond}, nil
 	})
 
 	adapter := LegacyResponseFetcher(plain)
@@ -138,8 +139,8 @@ func TestLegacyResponseFetcher_WrapsBodyAndLatency(t *testing.T) {
 }
 
 func TestLegacyResponseFetcher_PropagatesError(t *testing.T) {
-	plain := Fetcher(func(_ node.Hash, url string) ([]byte, time.Duration, error) {
-		return nil, 0, fmt.Errorf("network error")
+	plain := Fetcher(func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
+		return netutil.OutboundHTTPResult{}, fmt.Errorf("network error")
 	})
 
 	adapter := LegacyResponseFetcher(plain)

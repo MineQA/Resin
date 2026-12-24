@@ -2148,23 +2148,24 @@ func TestRoundTrip_ClashIngest_Export(t *testing.T) {
 			"alpn":["h3"],"client-fingerprint":"chrome"
 		}]}`
 		got := parseClashRoundTrip(t, input)
+		// QUIC protocols do not support uTLS, so the parser ignores
+		// client-fingerprint and the export omits it.
 		want := map[string]any{
-			"name":               "hy2-rt",
-			"type":               "hysteria2",
-			"server":             "hy2.example.com",
-			"port":               443,
-			"password":           "hy2pass",
-			"udp":                true,
-			"tls":                true,
-			"sni":                "hy2.example.com",
-			"alpn":               []string{"h3"},
-			"client-fingerprint": "chrome",
-			"ports":              "443,8080-9090",
-			"hop-interval":       12,
-			"up":                 100,
-			"down":               500,
-			"obfs":               "salamander",
-			"obfs-password":      "secret",
+			"name":          "hy2-rt",
+			"type":          "hysteria2",
+			"server":        "hy2.example.com",
+			"port":          443,
+			"password":      "hy2pass",
+			"udp":           true,
+			"tls":           true,
+			"sni":           "hy2.example.com",
+			"alpn":          []string{"h3"},
+			"ports":         "443,8080-9090",
+			"hop-interval":  12,
+			"up":            100,
+			"down":          500,
+			"obfs":          "salamander",
+			"obfs-password": "secret",
 		}
 		if diff := diffMaps(want, got); diff != "" {
 			t.Errorf("mismatch:\n%s", diff)
@@ -2245,10 +2246,8 @@ func TestRoundTrip_ClashIngest_Export(t *testing.T) {
 	})
 
 	t.Run("Hysteria1_full", func(t *testing.T) {
-		// The Clash parser reads uTLS fingerprints from "client-fingerprint"
-		// and stores them in tls.utls.fingerprint.  Our export then maps
-		// that to Mihomo's "fingerprint" key for hysteria v1, so the
-		// round-trip is: client-fingerprint → utls.fingerprint → fingerprint.
+		// Hysteria v1 runs over QUIC, which does not support uTLS: the parser
+		// drops client-fingerprint for it, so the export omits fingerprint.
 		input := `{"proxies":[{
 			"name":"hy1-rt","type":"hysteria","server":"hy1.example.com","port":8443,
 			"auth-str":"pass123",
@@ -2285,7 +2284,6 @@ func TestRoundTrip_ClashIngest_Export(t *testing.T) {
 			"sni":                   "hy1.example.com",
 			"skip-cert-verify":      true,
 			"alpn":                  []string{"h3"},
-			"fingerprint":           "chrome",
 		}
 		if diff := diffMaps(want, got); diff != "" {
 			t.Errorf("mismatch:\n%s", diff)

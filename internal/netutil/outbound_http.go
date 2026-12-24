@@ -10,8 +10,10 @@ import (
 	"net/http/httptrace"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/Resinat/Resin/internal/node"
 	"github.com/sagernet/sing-box/adapter"
 	M "github.com/sagernet/sing/common/metadata"
 )
@@ -44,24 +46,42 @@ type OutboundHTTPOptions struct {
 	CheckRedirect func(req *http.Request, via []*http.Request) error
 }
 
-// HTTPGetResponse holds the full response metadata from an outbound HTTP GET.
+// OutboundHTTPResult holds the full response metadata from an outbound HTTP GET.
 // Header is cloned before the original response is closed; the caller owns all
-// fields and may read Body safely.
-type HTTPGetResponse struct {
+// fields and may read Body safely. Relay retains the actual connection's relay
+// identity on both success and failure.
+type OutboundHTTPResult struct {
 	Body       []byte
 	Latency    time.Duration
 	StatusCode int
 	Header     http.Header
 	FinalURL   string
+	Relay      node.RelayInfo
+}
+
+// HTTPGetResponse is the previous name for OutboundHTTPResult.
+type HTTPGetResponse = OutboundHTTPResult
+
+// HTTPGetViaOutbound executes an HTTP GET through the provided outbound and
+// returns the response snapshot together with the relay identity of the
+// connection that carried it. Timeout and cancellation are controlled solely
+// by ctx.
+func HTTPGetViaOutbound(
+	ctx context.Context,
+	outbound adapter.Outbound,
+	url string,
+	opts OutboundHTTPOptions,
+) (OutboundHTTPResult, error) {
+	return HTTPGetViaOutboundWithResponse(ctx, outbound, url, opts)
 }
 
 // HTTPGetViaOutboundWithResponse executes an HTTP GET through the provided
 // outbound and returns the full response snapshot. It is the metadata-rich
-// counterpart of HTTPGetViaOutbound.
+// counterpart of HTTPGetViaOutbound; both share the same result type.
 //
-// The returned HTTPGetResponse owns its body bytes and a cloned header map.
-// The caller may read Body, Latency, StatusCode, Header, and FinalURL without
-// lifetime concerns.
+// The returned OutboundHTTPResult owns its body bytes and a cloned header map.
+// The caller may read Body, Latency, StatusCode, Header, FinalURL, and Relay
+// without lifetime concerns.
 //
 // Timeout and cancellation are controlled solely by ctx.
 func HTTPGetViaOutboundWithResponse(
@@ -69,17 +89,30 @@ func HTTPGetViaOutboundWithResponse(
 	outbound adapter.Outbound,
 	url string,
 	opts OutboundHTTPOptions,
-) (HTTPGetResponse, error) {
+) (result OutboundHTTPResult, err error) {
 	if outbound == nil {
-		return HTTPGetResponse{}, fmt.Errorf("outbound fetch: outbound is nil")
+		return result, fmt.Errorf("outbound fetch: outbound is nil")
 	}
+	var relay atomic.Pointer[node.RelayInfo]
+	var latency atomic.Int64
+	defer func() {
+		result.Latency = time.Duration(latency.Load())
+		if info := relay.Load(); info != nil {
+			result.Relay = *info
+			err = info.WrapError(err)
+		}
+	}()
 
 	transport := &http.Transport{
 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			conn, err := outbound.DialContext(ctx, network, M.ParseSocksaddr(addr))
+			conn, err := outbound.DialContext(WithoutHTTPTrace(ctx), network, M.ParseSocksaddr(addr))
 			if err != nil {
 				return nil, err
 			}
+			// Target TLS setup precedes GotConn and may fail. Retain the actual
+			// proxy connection's identity as soon as its dial has completed.
+			info := node.RelayInfoFromConn(conn)
+			relay.Store(&info)
 			if opts.OnConnLifecycle != nil {
 				opts.OnConnLifecycle(ConnLifecycleOpen)
 				return &connCloseHook{Conn: conn, onClose: func() { opts.OnConnLifecycle(ConnLifecycleClose) }}, nil
@@ -97,7 +130,7 @@ func HTTPGetViaOutboundWithResponse(
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return HTTPGetResponse{}, err
+		return result, err
 	}
 
 	userAgent := opts.UserAgent
@@ -106,13 +139,17 @@ func HTTPGetViaOutboundWithResponse(
 	}
 	req.Header.Set("User-Agent", userAgent)
 
-	var start time.Time
-	var latency time.Duration
+	var start atomic.Pointer[time.Time]
 	trace := &httptrace.ClientTrace{
-		TLSHandshakeStart: func() { start = time.Now() },
+		GetConn: func(string) { relay.Store(nil) },
+		GotConn: func(conn httptrace.GotConnInfo) {
+			info := node.RelayInfoFromConn(conn.Conn)
+			relay.Store(&info)
+		},
+		TLSHandshakeStart: func() { now := time.Now(); start.Store(&now) },
 		TLSHandshakeDone: func(_ tls.ConnectionState, err error) {
-			if err == nil {
-				latency = time.Since(start)
+			if began := start.Load(); err == nil && began != nil {
+				latency.Store(int64(time.Since(*began)))
 			}
 		},
 	}
@@ -120,58 +157,39 @@ func HTTPGetViaOutboundWithResponse(
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return HTTPGetResponse{}, err
+		return result, err
 	}
 	defer resp.Body.Close()
 
+	header := resp.Header.Clone()
+	finalURL := resp.Request.URL.String()
+
 	if opts.RequireStatusOK && resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
-		return HTTPGetResponse{
+		return OutboundHTTPResult{
 			Body:       body,
-			Latency:    latency,
 			StatusCode: resp.StatusCode,
-			Header:     resp.Header.Clone(),
-			FinalURL:   resp.Request.URL.String(),
+			Header:     header,
+			FinalURL:   finalURL,
 		}, fmt.Errorf("outbound fetch: unexpected status %d from %s", resp.StatusCode, url)
 	}
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return HTTPGetResponse{
+		return OutboundHTTPResult{
 			Body:       nil,
-			Latency:    latency,
 			StatusCode: resp.StatusCode,
-			Header:     resp.Header.Clone(),
-			FinalURL:   resp.Request.URL.String(),
+			Header:     header,
+			FinalURL:   finalURL,
 		}, err
 	}
 
-	return HTTPGetResponse{
+	return OutboundHTTPResult{
 		Body:       body,
-		Latency:    latency,
 		StatusCode: resp.StatusCode,
-		Header:     resp.Header.Clone(),
-		FinalURL:   resp.Request.URL.String(),
+		Header:     header,
+		FinalURL:   finalURL,
 	}, nil
-}
-
-// HTTPGetViaOutbound executes an HTTP GET through the provided outbound.
-// Timeout and cancellation are controlled solely by ctx.
-//
-// Deprecated: Prefer HTTPGetViaOutboundWithResponse for new code that needs
-// response metadata. This wrapper exists for legacy callers (egress/latency
-// probes) that only need body, latency, and error.
-func HTTPGetViaOutbound(
-	ctx context.Context,
-	outbound adapter.Outbound,
-	url string,
-	opts OutboundHTTPOptions,
-) ([]byte, time.Duration, error) {
-	resp, err := HTTPGetViaOutboundWithResponse(ctx, outbound, url, opts)
-	if err != nil {
-		return resp.Body, resp.Latency, err
-	}
-	return resp.Body, resp.Latency, nil
 }
 
 // connCloseHook wraps a net.Conn and calls onClose exactly once on Close.
@@ -181,6 +199,8 @@ type connCloseHook struct {
 	closeOnce sync.Once
 	closeErr  error
 }
+
+func (c *connCloseHook) Upstream() any { return c.Conn }
 
 func (c *connCloseHook) Close() error {
 	c.closeOnce.Do(func() {

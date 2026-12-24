@@ -16,6 +16,7 @@ import { ToastContainer } from "../../components/ui/Toast";
 import { useToast } from "../../hooks/useToast";
 import { useI18n } from "../../i18n";
 import { formatApiErrorMessage } from "../../lib/error-message";
+import { readPageSize, savePageSize } from "../../lib/page-size";
 import { formatGoDuration, formatRelativeTime } from "../../lib/time";
 import type { CloudflareStatusToken } from "../../lib/cloudflareStatus";
 import { CloudflareStatusMultiSelect } from "../../components/ScoreBreakdown";
@@ -50,7 +51,7 @@ export function PlatformPage() {
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
-  const [pageSize, setPageSize] = useState<number>(24);
+  const [pageSize, setPageSize] = useState<number>(() => readPageSize("platforms", PAGE_SIZE_OPTIONS, 24));
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const { toasts, showToast, dismissToast } = useToast();
 
@@ -116,6 +117,7 @@ export function PlatformPage() {
   });
 
   const changePageSize = (next: number) => {
+    savePageSize("platforms", next);
     setPageSize(next);
     setPage(0);
   };

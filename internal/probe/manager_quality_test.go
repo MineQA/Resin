@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Resinat/Resin/internal/netutil"
 	"github.com/Resinat/Resin/internal/node"
 	"github.com/Resinat/Resin/internal/subscription"
 	"github.com/Resinat/Resin/internal/topology"
@@ -34,9 +35,9 @@ func TestTriggerImmediateQualityProbe_Enqueues(t *testing.T) {
 	mgr := NewProbeManager(ProbeConfig{
 		Pool:        pool,
 		Concurrency: 1,
-		Fetcher: func(_ node.Hash, url string) ([]byte, time.Duration, error) {
+		Fetcher: func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
 			called = true
-			return []byte("ok"), 10 * time.Millisecond, nil
+			return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 10 * time.Millisecond}, nil
 		},
 		QualityCfg: &QualityProbeConfig{
 			Enabled:  func() bool { return true },
@@ -93,8 +94,8 @@ func TestPerformQualityCheck_NoRecordResult(t *testing.T) {
 
 	mgr := NewProbeManager(ProbeConfig{
 		Pool: pool,
-		Fetcher: func(_ node.Hash, url string) ([]byte, time.Duration, error) {
-			return []byte("ok"), 10 * time.Millisecond, nil
+		Fetcher: func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
+			return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 10 * time.Millisecond}, nil
 		},
 		QualityCfg: &QualityProbeConfig{
 			Enabled:  func() bool { return true },
@@ -151,8 +152,8 @@ func TestPerformQualityCheck_FailureStillRecords(t *testing.T) {
 
 	mgr := NewProbeManager(ProbeConfig{
 		Pool: pool,
-		Fetcher: func(_ node.Hash, url string) ([]byte, time.Duration, error) {
-			return nil, 0, errors.New("connection refused")
+		Fetcher: func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
+			return netutil.OutboundHTTPResult{}, errors.New("connection refused")
 		},
 		QualityCfg: &QualityProbeConfig{
 			Enabled:  func() bool { return true },
@@ -207,9 +208,9 @@ func TestScanQuality_SkipsDisabledNodes(t *testing.T) {
 	var calls int
 	mgr := NewProbeManager(ProbeConfig{
 		Pool: pool,
-		Fetcher: func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
+		Fetcher: func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
 			calls++
-			return []byte("ok"), 10 * time.Millisecond, nil
+			return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 10 * time.Millisecond}, nil
 		},
 		QualityCfg: &QualityProbeConfig{
 			Enabled:  func() bool { return true },
@@ -243,9 +244,9 @@ func TestScanQuality_SkipsNilOutbound(t *testing.T) {
 	var calls int
 	mgr := NewProbeManager(ProbeConfig{
 		Pool: pool,
-		Fetcher: func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
+		Fetcher: func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
 			calls++
-			return []byte("ok"), 10 * time.Millisecond, nil
+			return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 10 * time.Millisecond}, nil
 		},
 		QualityCfg: &QualityProbeConfig{
 			Enabled:  func() bool { return true },
@@ -284,9 +285,9 @@ func TestScanQuality_ReturnsWhenDisabled(t *testing.T) {
 	var calls int
 	mgr := NewProbeManager(ProbeConfig{
 		Pool: pool,
-		Fetcher: func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
+		Fetcher: func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
 			calls++
-			return []byte("ok"), 10 * time.Millisecond, nil
+			return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 10 * time.Millisecond}, nil
 		},
 		// No QualityCfg — scan should return immediately.
 	})
@@ -301,9 +302,9 @@ func TestScanQuality_ReturnsWhenDisabled(t *testing.T) {
 	// Also test with QualityCfg but Enabled=false
 	mgr2 := NewProbeManager(ProbeConfig{
 		Pool: pool,
-		Fetcher: func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
+		Fetcher: func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
 			calls++
-			return []byte("ok"), 10 * time.Millisecond, nil
+			return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 10 * time.Millisecond}, nil
 		},
 		QualityCfg: &QualityProbeConfig{
 			Enabled:  func() bool { return false },
@@ -531,9 +532,9 @@ func TestTriggerImmediateQualityProbeForce_ExecutesWhenPeriodicDisabled(t *testi
 	mgr := NewProbeManager(ProbeConfig{
 		Pool:        pool,
 		Concurrency: 1,
-		Fetcher: func(_ node.Hash, url string) ([]byte, time.Duration, error) {
+		Fetcher: func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
 			called = true
-			return []byte("ok"), 10 * time.Millisecond, nil
+			return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 10 * time.Millisecond}, nil
 		},
 		QualityCfg: &QualityProbeConfig{
 			Enabled:  func() bool { return false }, // periodic disabled
@@ -585,9 +586,9 @@ func TestTriggerImmediateQualityProbeForce_NoopWhenTriggerDisabled(t *testing.T)
 	mgr := NewProbeManager(ProbeConfig{
 		Pool:        pool,
 		Concurrency: 1,
-		Fetcher: func(_ node.Hash, url string) ([]byte, time.Duration, error) {
+		Fetcher: func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
 			called = true
-			return []byte("ok"), 10 * time.Millisecond, nil
+			return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 10 * time.Millisecond}, nil
 		},
 		QualityCfg: &QualityProbeConfig{
 			Enabled:  func() bool { return true }, // periodic enabled
@@ -629,9 +630,9 @@ func TestScanQuality_NoopWhenDisabled(t *testing.T) {
 	var calls int
 	mgr := NewProbeManager(ProbeConfig{
 		Pool: pool,
-		Fetcher: func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
+		Fetcher: func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
 			calls++
-			return []byte("ok"), 10 * time.Millisecond, nil
+			return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 10 * time.Millisecond}, nil
 		},
 		QualityCfg: &QualityProbeConfig{
 			Enabled:  func() bool { return false },
@@ -692,9 +693,9 @@ func TestQualitySweep_SkipsDisabledAndNilOutbound(t *testing.T) {
 	callCount := 0
 	mgr := NewProbeManager(ProbeConfig{
 		Pool: pool,
-		Fetcher: func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
+		Fetcher: func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
 			callCount++
-			return []byte("ok"), 10 * time.Millisecond, nil
+			return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 10 * time.Millisecond}, nil
 		},
 		QualityCfg: &QualityProbeConfig{
 			Enabled:  func() bool { return false }, // background disabled — sweep ignores this
@@ -739,8 +740,8 @@ func TestQualitySweep_UsesRuntimeConfig(t *testing.T) {
 
 	mgr := NewProbeManager(ProbeConfig{
 		Pool: pool,
-		Fetcher: func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
-			return []byte("ok"), 10 * time.Millisecond, nil
+		Fetcher: func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
+			return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 10 * time.Millisecond}, nil
 		},
 		QualityCfg: &QualityProbeConfig{
 			Enabled:  func() bool { return false },
@@ -790,9 +791,9 @@ func TestQualitySweep_RespectsStopCh(t *testing.T) {
 	mgr := NewProbeManager(ProbeConfig{
 		Pool:        pool,
 		Concurrency: 1,
-		Fetcher: func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
+		Fetcher: func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
 			callCount++
-			return []byte("ok"), 10 * time.Millisecond, nil
+			return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 10 * time.Millisecond}, nil
 		},
 		QualityCfg: &QualityProbeConfig{
 			Enabled:  func() bool { return true },
@@ -833,8 +834,8 @@ func TestQualitySweep_NoRecordResult(t *testing.T) {
 
 	mgr := NewProbeManager(ProbeConfig{
 		Pool: pool,
-		Fetcher: func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
-			return []byte("ok"), 10 * time.Millisecond, nil
+		Fetcher: func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
+			return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 10 * time.Millisecond}, nil
 		},
 		QualityCfg: &QualityProbeConfig{
 			Enabled:  func() bool { return true },
@@ -881,8 +882,8 @@ func TestQualitySweep_EnqueuesViaTriggerAll(t *testing.T) {
 	mgr := NewProbeManager(ProbeConfig{
 		Pool:        pool,
 		Concurrency: 1,
-		Fetcher: func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
-			return []byte("ok"), 10 * time.Millisecond, nil
+		Fetcher: func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
+			return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 10 * time.Millisecond}, nil
 		},
 		OnProbeEvent: func(kind string) {
 			if kind == "quality" {
@@ -988,7 +989,7 @@ func TestQualitySweep_Coalescing(t *testing.T) {
 	mgr := NewProbeManager(ProbeConfig{
 		Pool:        pool,
 		Concurrency: 1,
-		Fetcher: func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
+		Fetcher: func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
 			cur := activeCount.Add(1)
 			for {
 				prev := maxActive.Load()
@@ -1012,7 +1013,7 @@ func TestQualitySweep_Coalescing(t *testing.T) {
 					<-firstGate
 				})
 				// Return error so round 1 writes Grade F quality.
-				return nil, 0, errRound1
+				return netutil.OutboundHTTPResult{}, errRound1
 			case 2:
 				// Round 2 first fetch: signal test and block.
 				secondFetchOnce.Do(func() {
@@ -1021,7 +1022,7 @@ func TestQualitySweep_Coalescing(t *testing.T) {
 				})
 				// Fall through to success — round 2 writes Grade A.
 			}
-			return []byte("ok"), 10 * time.Millisecond, nil
+			return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 10 * time.Millisecond}, nil
 		},
 		OnProbeEvent: func(kind string) {
 			if kind == "quality" {
@@ -1140,8 +1141,8 @@ func TestProbeQualitySync_UsesRuntimeConfig(t *testing.T) {
 
 	mgr := NewProbeManager(ProbeConfig{
 		Pool: pool,
-		Fetcher: func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
-			return []byte(`{"data": [{"id": "openai"}]}`), 10 * time.Millisecond, nil
+		Fetcher: func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
+			return netutil.OutboundHTTPResult{Body: []byte(`{"data": [{"id": "openai"}]}`), Latency: 10 * time.Millisecond}, nil
 		},
 		QualityCfg: &QualityProbeConfig{
 			Enabled:  func() bool { return false }, // background disabled — ProbeQualitySync ignores this
@@ -1194,8 +1195,8 @@ func TestProbeQualitySync_NoRecordResult(t *testing.T) {
 
 	mgr := NewProbeManager(ProbeConfig{
 		Pool: pool,
-		Fetcher: func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
-			return []byte("ok"), 10 * time.Millisecond, nil
+		Fetcher: func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
+			return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 10 * time.Millisecond}, nil
 		},
 	})
 
@@ -1230,8 +1231,8 @@ func TestProbeQualitySync_FailureStillRecords(t *testing.T) {
 
 	mgr := NewProbeManager(ProbeConfig{
 		Pool: pool,
-		Fetcher: func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
-			return nil, 0, errors.New("connection refused")
+		Fetcher: func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
+			return netutil.OutboundHTTPResult{}, errors.New("connection refused")
 		},
 	})
 
@@ -1269,8 +1270,8 @@ func TestProbeQualitySync_UnavailableWhenStopped(t *testing.T) {
 
 	mgr := NewProbeManager(ProbeConfig{
 		Pool: pool,
-		Fetcher: func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
-			return []byte("ok"), 10 * time.Millisecond, nil
+		Fetcher: func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
+			return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 10 * time.Millisecond}, nil
 		},
 	})
 	mgr.Stop()

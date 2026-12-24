@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Resinat/Resin/internal/config"
+	"github.com/Resinat/Resin/internal/netutil"
 	"github.com/Resinat/Resin/internal/node"
 )
 
@@ -123,9 +124,9 @@ func TestDefaultOptions(t *testing.T) {
 
 func TestOptions_NormaliseRounds(t *testing.T) {
 	var calls int
-	fetcher := func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
+	fetcher := func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
 		calls++
-		return []byte("ok"), 10 * time.Millisecond, nil
+		return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 10 * time.Millisecond}, nil
 	}
 
 	opts := ProxyCheckOptions{
@@ -144,9 +145,9 @@ func TestOptions_NormaliseRounds(t *testing.T) {
 
 func TestOptions_ZeroRoundsDefaultsToOne(t *testing.T) {
 	var calls int
-	fetcher := func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
+	fetcher := func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
 		calls++
-		return []byte("ok"), 10 * time.Millisecond, nil
+		return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 10 * time.Millisecond}, nil
 	}
 
 	opts := ProxyCheckOptions{
@@ -478,13 +479,13 @@ func TestAggregateScore_CFDisabledNoPenalty(t *testing.T) {
 
 func TestCheckProxy_Success(t *testing.T) {
 	var callCount int
-	fetcher := func(_ node.Hash, url string) ([]byte, time.Duration, error) {
+	fetcher := func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
 		callCount++
 		switch url {
 		case "https://www.gstatic.com/generate_204":
-			return []byte{}, 50 * time.Millisecond, nil
+			return netutil.OutboundHTTPResult{Body: []byte{}, Latency: 50 * time.Millisecond}, nil
 		default:
-			return nil, 0, errors.New("unexpected URL: " + url)
+			return netutil.OutboundHTTPResult{}, errors.New("unexpected URL: " + url)
 		}
 	}
 
@@ -508,12 +509,12 @@ func TestCheckProxy_Success(t *testing.T) {
 }
 
 func TestCheckProxy_ServiceFailure(t *testing.T) {
-	fetcher := func(_ node.Hash, url string) ([]byte, time.Duration, error) {
+	fetcher := func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
 		switch url {
 		case "https://www.gstatic.com/generate_204":
-			return nil, 0, errors.New("timeout")
+			return netutil.OutboundHTTPResult{}, errors.New("timeout")
 		default:
-			return nil, 0, errors.New("unexpected URL")
+			return netutil.OutboundHTTPResult{}, errors.New("unexpected URL")
 		}
 	}
 
@@ -535,15 +536,15 @@ func TestCheckProxy_ServiceFailure(t *testing.T) {
 
 func TestCheckProxy_APIAndServiceWithIndicators(t *testing.T) {
 	var callCount int
-	fetcher := func(_ node.Hash, url string) ([]byte, time.Duration, error) {
+	fetcher := func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
 		callCount++
 		switch url {
 		case "https://chatgpt.com":
-			return []byte("<html>Welcome to ChatGPT by OpenAI</html>"), 100 * time.Millisecond, nil
+			return netutil.OutboundHTTPResult{Body: []byte("<html>Welcome to ChatGPT by OpenAI</html>"), Latency: 100 * time.Millisecond}, nil
 		case "https://api.openai.com/v1/models":
-			return []byte(`{"data":[{"id":"gpt-4"}]}`), 80 * time.Millisecond, nil
+			return netutil.OutboundHTTPResult{Body: []byte(`{"data":[{"id":"gpt-4"}]}`), Latency: 80 * time.Millisecond}, nil
 		default:
-			return nil, 0, errors.New("unexpected URL: " + url)
+			return netutil.OutboundHTTPResult{}, errors.New("unexpected URL: " + url)
 		}
 	}
 
@@ -575,14 +576,14 @@ func TestCheckProxy_APIAndServiceWithIndicators(t *testing.T) {
 }
 
 func TestCheckProxy_APIFailure(t *testing.T) {
-	fetcher := func(_ node.Hash, url string) ([]byte, time.Duration, error) {
+	fetcher := func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
 		switch url {
 		case "https://chatgpt.com":
-			return []byte("<html>Welcome to ChatGPT by OpenAI</html>"), 100 * time.Millisecond, nil
+			return netutil.OutboundHTTPResult{Body: []byte("<html>Welcome to ChatGPT by OpenAI</html>"), Latency: 100 * time.Millisecond}, nil
 		case "https://api.openai.com/v1/models":
-			return nil, 0, errors.New("API unreachable")
+			return netutil.OutboundHTTPResult{}, errors.New("API unreachable")
 		default:
-			return nil, 0, errors.New("unexpected URL")
+			return netutil.OutboundHTTPResult{}, errors.New("unexpected URL")
 		}
 	}
 
@@ -609,14 +610,14 @@ func TestCheckProxy_APIFailure(t *testing.T) {
 }
 
 func TestCheckProxy_IndicatorNotMatched(t *testing.T) {
-	fetcher := func(_ node.Hash, url string) ([]byte, time.Duration, error) {
+	fetcher := func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
 		switch url {
 		case "https://chatgpt.com":
-			return []byte("<html>Some unrelated page</html>"), 50 * time.Millisecond, nil
+			return netutil.OutboundHTTPResult{Body: []byte("<html>Some unrelated page</html>"), Latency: 50 * time.Millisecond}, nil
 		case "https://api.openai.com/v1/models":
-			return []byte(`{"data":[]}`), 40 * time.Millisecond, nil
+			return netutil.OutboundHTTPResult{Body: []byte(`{"data":[]}`), Latency: 40 * time.Millisecond}, nil
 		default:
-			return nil, 0, errors.New("unexpected URL")
+			return netutil.OutboundHTTPResult{}, errors.New("unexpected URL")
 		}
 	}
 
@@ -650,8 +651,8 @@ func TestCheckProxy_NilFetcher(t *testing.T) {
 }
 
 func TestCheckProxy_RoundResultsPopulated(t *testing.T) {
-	fetcher := func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
-		return []byte("ok"), 25 * time.Millisecond, nil
+	fetcher := func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
+		return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 25 * time.Millisecond}, nil
 	}
 	score, err := CheckProxy(fetcher, node.Zero, ProfileGeneric, DefaultOptions())
 	if err != nil {
@@ -667,9 +668,9 @@ func TestCheckProxy_RoundResultsPopulated(t *testing.T) {
 
 func TestCheckProxy_MultiRound(t *testing.T) {
 	var callCount int
-	fetcher := func(_ node.Hash, _ string) ([]byte, time.Duration, error) {
+	fetcher := func(_ node.Hash, _ string) (netutil.OutboundHTTPResult, error) {
 		callCount++
-		return []byte("ok"), 30 * time.Millisecond, nil
+		return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 30 * time.Millisecond}, nil
 	}
 
 	opts := ProxyCheckOptions{
@@ -696,16 +697,15 @@ func TestCheckProxy_MultiRound(t *testing.T) {
 
 func TestCheckProxy_CFChallengeDetectedInBody(t *testing.T) {
 	// OpenAI profile has CloudflareFlag=true. Body contains CF JS challenge.
-	fetcher := func(_ node.Hash, url string) ([]byte, time.Duration, error) {
+	fetcher := func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
 		switch url {
 		case "https://chatgpt.com":
-			return []byte(`<html><head><title>Just a moment...</title>
-				<script src="/cf-browser-verification"></script><footer>Cloudflare</footer></html>`),
-				200 * time.Millisecond, nil
+			return netutil.OutboundHTTPResult{Body: []byte(`<html><head><title>Just a moment...</title>
+				<script src="/cf-browser-verification"></script><footer>Cloudflare</footer></html>`), Latency: 200 * time.Millisecond}, nil
 		case "https://api.openai.com/v1/models":
-			return []byte(`{"data":[]}`), 80 * time.Millisecond, nil
+			return netutil.OutboundHTTPResult{Body: []byte(`{"data":[]}`), Latency: 80 * time.Millisecond}, nil
 		default:
-			return nil, 0, errors.New("unexpected URL")
+			return netutil.OutboundHTTPResult{}, errors.New("unexpected URL")
 		}
 	}
 
@@ -742,16 +742,15 @@ func TestCheckProxy_CFChallengeDetectionDisabled(t *testing.T) {
 	// Phase 3A: observation runs unconditionally even when detection is
 	// disabled. The CloudflareDetection flag gates only the score/grade
 	// compatibility effect, not the observation itself.
-	fetcher := func(_ node.Hash, url string) ([]byte, time.Duration, error) {
+	fetcher := func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
 		switch url {
 		case "https://chatgpt.com":
-			return []byte(`<html><head><title>Just a moment...</title>
-				<script src="/cf-browser-verification"></script><div>OpenAI ChatGPT</div></html>`),
-				200 * time.Millisecond, nil
+			return netutil.OutboundHTTPResult{Body: []byte(`<html><head><title>Just a moment...</title>
+				<script src="/cf-browser-verification"></script><div>OpenAI ChatGPT</div></html>`), Latency: 200 * time.Millisecond}, nil
 		case "https://api.openai.com/v1/models":
-			return []byte(`{"data":[]}`), 80 * time.Millisecond, nil
+			return netutil.OutboundHTTPResult{Body: []byte(`{"data":[]}`), Latency: 80 * time.Millisecond}, nil
 		default:
-			return nil, 0, errors.New("unexpected URL")
+			return netutil.OutboundHTTPResult{}, errors.New("unexpected URL")
 		}
 	}
 
@@ -784,13 +783,12 @@ func TestCheckProxy_CFChallengeDetectionDisabled(t *testing.T) {
 func TestCheckProxy_CFChallengeGenericProfile(t *testing.T) {
 	// Generic profile has CloudflareFlag=false, but Phase 3A observation is
 	// unconditional. Body CF challenge markers are detected regardless.
-	fetcher := func(_ node.Hash, url string) ([]byte, time.Duration, error) {
+	fetcher := func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
 		switch url {
 		case "https://www.gstatic.com/generate_204":
-			return []byte(`<html><head><title>Just a moment...</title><footer>Cloudflare</footer></html>`),
-				200 * time.Millisecond, nil
+			return netutil.OutboundHTTPResult{Body: []byte(`<html><head><title>Just a moment...</title><footer>Cloudflare</footer></html>`), Latency: 200 * time.Millisecond}, nil
 		default:
-			return nil, 0, errors.New("unexpected URL")
+			return netutil.OutboundHTTPResult{}, errors.New("unexpected URL")
 		}
 	}
 
@@ -1137,9 +1135,9 @@ func TestAggregateScore_CFStatusNGNoPenalty(t *testing.T) {
 func TestCheckProxyWithResponse_CFOnlyRequest(t *testing.T) {
 	// Service evaluation disabled, but CF observation should still run.
 	var callCount int
-	fetcher := func(_ node.Hash, url string) ([]byte, time.Duration, error) {
+	fetcher := func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
 		callCount++
-		return []byte("ok"), 10 * time.Millisecond, nil
+		return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 10 * time.Millisecond}, nil
 	}
 
 	opts := ProxyCheckOptions{
@@ -1176,9 +1174,9 @@ func TestCheckProxyWithResponse_SharedServiceAndCFRequest(t *testing.T) {
 	// ONE request should be made per round (shared). The API check is
 	// a separate request when APIReachability is enabled.
 	var callCount int
-	fetcher := func(_ node.Hash, url string) ([]byte, time.Duration, error) {
+	fetcher := func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
 		callCount++
-		return []byte("Welcome to ChatGPT"), 50 * time.Millisecond, nil
+		return netutil.OutboundHTTPResult{Body: []byte("Welcome to ChatGPT"), Latency: 50 * time.Millisecond}, nil
 	}
 
 	opts := ProxyCheckOptions{
@@ -1214,9 +1212,9 @@ func TestCheckProxyWithResponse_GenericProfileCFStillRuns(t *testing.T) {
 	// Generic profile has CloudflareFlag=false, but CF observation should
 	// still run because observation is now unconditional.
 	var callCount int
-	fetcher := func(_ node.Hash, url string) ([]byte, time.Duration, error) {
+	fetcher := func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
 		callCount++
-		return []byte("ok"), 10 * time.Millisecond, nil
+		return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 10 * time.Millisecond}, nil
 	}
 
 	opts := ProxyCheckOptions{
@@ -1243,9 +1241,9 @@ func TestCheckProxyWithResponse_GenericProfileCFStillRuns(t *testing.T) {
 func TestCheckProxyWithResponse_OpenaiProfileCFRuns(t *testing.T) {
 	// OpenAI has CloudflareFlag=true; CF observation runs as usual.
 	var callCount int
-	fetcher := func(_ node.Hash, url string) ([]byte, time.Duration, error) {
+	fetcher := func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
 		callCount++
-		return []byte("Welcome to ChatGPT by OpenAI"), 50 * time.Millisecond, nil
+		return netutil.OutboundHTTPResult{Body: []byte("Welcome to ChatGPT by OpenAI"), Latency: 50 * time.Millisecond}, nil
 	}
 
 	opts := ProxyCheckOptions{
@@ -1273,20 +1271,20 @@ func TestCheckProxyWithResponse_OpenaiProfileCFRuns(t *testing.T) {
 
 func TestCheckProxyWithResponse_MultiRoundSeverityAggregation(t *testing.T) {
 	round := 0
-	fetcher := func(_ node.Hash, url string) ([]byte, time.Duration, error) {
+	fetcher := func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
 		round++
 		switch round {
 		case 1:
 			// Round 1: not_detected
-			return []byte("normal content"), 50 * time.Millisecond, nil
+			return netutil.OutboundHTTPResult{Body: []byte("normal content"), Latency: 50 * time.Millisecond}, nil
 		case 2:
 			// Round 2: CF challenge via body
-			return []byte(`<html><script src="/cf-browser-verification"></script></html>`), 60 * time.Millisecond, nil
+			return netutil.OutboundHTTPResult{Body: []byte(`<html><script src="/cf-browser-verification"></script></html>`), Latency: 60 * time.Millisecond}, nil
 		case 3:
 			// Round 3: block
-			return []byte(`<html>Attention Required! Cloudflare</html>`), 70 * time.Millisecond, nil
+			return netutil.OutboundHTTPResult{Body: []byte(`<html>Attention Required! Cloudflare</html>`), Latency: 70 * time.Millisecond}, nil
 		default:
-			return nil, 0, fmt.Errorf("unexpected round %d", round)
+			return netutil.OutboundHTTPResult{}, fmt.Errorf("unexpected round %d", round)
 		}
 	}
 
@@ -1358,8 +1356,8 @@ func TestDirectResponseFetcher_Metadata(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestLegacyResponseFetcher_MetadataPoor(t *testing.T) {
-	plainFetcher := Fetcher(func(_ node.Hash, url string) ([]byte, time.Duration, error) {
-		return []byte("body-only"), 25 * time.Millisecond, nil
+	plainFetcher := Fetcher(func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
+		return netutil.OutboundHTTPResult{Body: []byte("body-only"), Latency: 25 * time.Millisecond}, nil
 	})
 
 	adapter := LegacyResponseFetcher(plainFetcher)
@@ -1385,8 +1383,8 @@ func TestLegacyResponseFetcher_MetadataPoor(t *testing.T) {
 }
 
 func TestLegacyResponseFetcher_PropagatesConnectionRefused(t *testing.T) {
-	plainFetcher := Fetcher(func(_ node.Hash, url string) ([]byte, time.Duration, error) {
-		return nil, 0, fmt.Errorf("connection refused")
+	plainFetcher := Fetcher(func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
+		return netutil.OutboundHTTPResult{}, fmt.Errorf("connection refused")
 	})
 
 	adapter := LegacyResponseFetcher(plainFetcher)
@@ -1401,8 +1399,8 @@ func TestLegacyResponseFetcher_PropagatesConnectionRefused(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestCheckProxyWithResponse_ScoringBreakdownPopulated(t *testing.T) {
-	fetcher := func(_ node.Hash, url string) ([]byte, time.Duration, error) {
-		return []byte("ok"), 50 * time.Millisecond, nil
+	fetcher := func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
+		return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 50 * time.Millisecond}, nil
 	}
 	policy := config.BalancedScoringPolicy()
 	opts := ProxyCheckOptions{
@@ -1426,8 +1424,8 @@ func TestCheckProxyWithResponse_ScoringBreakdownPopulated(t *testing.T) {
 }
 
 func TestCheckProxyWithResponse_LegacyNoBreakdown(t *testing.T) {
-	fetcher := func(_ node.Hash, url string) ([]byte, time.Duration, error) {
-		return []byte("ok"), 50 * time.Millisecond, nil
+	fetcher := func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
+		return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 50 * time.Millisecond}, nil
 	}
 	// No ScoringPolicy set — legacy path.
 	opts := DefaultOptions()
@@ -1451,12 +1449,12 @@ func TestCheckProxyWithResponse_UnstableNewScoring(t *testing.T) {
 
 	// Inconsistent results: round 1 passes, round 2 doesn't.
 	round1 := true
-	fetcher := func(_ node.Hash, url string) ([]byte, time.Duration, error) {
+	fetcher := func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
 		if round1 {
 			round1 = false
-			return []byte("ok"), 50 * time.Millisecond, nil
+			return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 50 * time.Millisecond}, nil
 		}
-		return nil, 0, fmt.Errorf("timeout")
+		return netutil.OutboundHTTPResult{}, fmt.Errorf("timeout")
 	}
 
 	score, err := CheckProxyWithResponse(fetcher, node.Zero, ProfileGeneric, opts, nil)
@@ -1469,8 +1467,8 @@ func TestCheckProxyWithResponse_UnstableNewScoring(t *testing.T) {
 }
 
 func TestCheckProxyWithResponse_StableNewScoring(t *testing.T) {
-	fetcher := func(_ node.Hash, url string) ([]byte, time.Duration, error) {
-		return []byte("ok"), 50 * time.Millisecond, nil
+	fetcher := func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
+		return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 50 * time.Millisecond}, nil
 	}
 	policy := config.BalancedScoringPolicy()
 	opts := ProxyCheckOptions{
@@ -1497,8 +1495,8 @@ func TestCheckProxyWithResponse_UnstableSingleRoundFalse(t *testing.T) {
 		ScoringPolicy:       &policy,
 		Rounds:              1,
 	}
-	fetcher := func(_ node.Hash, url string) ([]byte, time.Duration, error) {
-		return []byte("ok"), 50 * time.Millisecond, nil
+	fetcher := func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
+		return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 50 * time.Millisecond}, nil
 	}
 	score, err := CheckProxyWithResponse(fetcher, node.Zero, ProfileGeneric, opts, nil)
 	if err != nil {
@@ -1517,15 +1515,15 @@ func TestCheckProxy_CustomCFTarget_AuthoritativeOverride(t *testing.T) {
 	// Custom CF target differs from ServiceURL. Service request returns clean,
 	// custom target returns block. Custom target is authoritative → block wins.
 	var customCalled bool
-	fetcher := func(_ node.Hash, url string) ([]byte, time.Duration, error) {
+	fetcher := func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
 		switch url {
 		case "https://www.gstatic.com/generate_204":
-			return []byte("ok"), 50 * time.Millisecond, nil
+			return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 50 * time.Millisecond}, nil
 		case "https://custom-cf.example.com/check":
 			customCalled = true
-			return []byte(`<html>Attention Required! Cloudflare Error 1020</html>`), 100 * time.Millisecond, nil
+			return netutil.OutboundHTTPResult{Body: []byte(`<html>Attention Required! Cloudflare Error 1020</html>`), Latency: 100 * time.Millisecond}, nil
 		default:
-			return nil, 0, fmt.Errorf("unexpected URL: %s", url)
+			return netutil.OutboundHTTPResult{}, fmt.Errorf("unexpected URL: %s", url)
 		}
 	}
 
@@ -1553,9 +1551,9 @@ func TestCheckProxy_CustomCFTarget_AuthoritativeOverride(t *testing.T) {
 func TestCheckProxy_CustomCFTarget_EqualURLReusesServiceResponse(t *testing.T) {
 	// Custom CF target equals normalized ServiceURL → no separate request.
 	var callCount int
-	fetcher := func(_ node.Hash, url string) ([]byte, time.Duration, error) {
+	fetcher := func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
 		callCount++
-		return []byte("ok"), 50 * time.Millisecond, nil
+		return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 50 * time.Millisecond}, nil
 	}
 
 	policy := config.BalancedScoringPolicy()
@@ -1581,9 +1579,9 @@ func TestCheckProxy_CustomCFTarget_DistinctSecondRequest(t *testing.T) {
 	// Custom CF target differs, service evaluation is enabled → two requests:
 	// service + custom CF.
 	var urlsCalled []string
-	fetcher := func(_ node.Hash, url string) ([]byte, time.Duration, error) {
+	fetcher := func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
 		urlsCalled = append(urlsCalled, url)
-		return []byte("ok"), 50 * time.Millisecond, nil
+		return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 50 * time.Millisecond}, nil
 	}
 
 	policy := config.BalancedScoringPolicy()
@@ -1607,9 +1605,9 @@ func TestCheckProxy_CustomCFTarget_ServiceDisabledCustomTargetOnly(t *testing.T)
 	// Service evaluation disabled, custom CF target set → only custom CF request,
 	// no ServiceURL request.
 	var urlsCalled []string
-	fetcher := func(_ node.Hash, url string) ([]byte, time.Duration, error) {
+	fetcher := func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
 		urlsCalled = append(urlsCalled, url)
-		return []byte("ok"), 50 * time.Millisecond, nil
+		return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 50 * time.Millisecond}, nil
 	}
 
 	policy := config.BalancedScoringPolicy()
@@ -1635,14 +1633,14 @@ func TestCheckProxy_CustomCFTarget_ServiceDisabledCustomTargetOnly(t *testing.T)
 func TestCheckProxy_CustomCFTarget_TransportFailureNG(t *testing.T) {
 	// Custom CF target transport failure → aggregate CF status is ng,
 	// even if service request succeeded.
-	fetcher := func(_ node.Hash, url string) ([]byte, time.Duration, error) {
+	fetcher := func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
 		switch url {
 		case "https://www.gstatic.com/generate_204":
-			return []byte("ok"), 50 * time.Millisecond, nil
+			return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 50 * time.Millisecond}, nil
 		case "https://custom-cf.example.com/check":
-			return nil, 0, fmt.Errorf("connection refused")
+			return netutil.OutboundHTTPResult{}, fmt.Errorf("connection refused")
 		default:
-			return nil, 0, fmt.Errorf("unexpected URL: %s", url)
+			return netutil.OutboundHTTPResult{}, fmt.Errorf("unexpected URL: %s", url)
 		}
 	}
 
@@ -1668,9 +1666,9 @@ func TestCheckProxy_CustomCFTarget_MalformedURLReturnsError(t *testing.T) {
 	// CheckProxyWithResponse must return a descriptive error before any fetch.
 	// This test bypasses service-level validation and calls the probe directly.
 	var fetcherCalled bool
-	fetcher := func(_ node.Hash, url string) ([]byte, time.Duration, error) {
+	fetcher := func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
 		fetcherCalled = true
-		return []byte("ok"), 50 * time.Millisecond, nil
+		return netutil.OutboundHTTPResult{Body: []byte("ok"), Latency: 50 * time.Millisecond}, nil
 	}
 
 	policy := config.BalancedScoringPolicy()

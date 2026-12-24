@@ -565,11 +565,10 @@ func CheckProxyWithResponse(fetcher Fetcher, hash node.Hash, profile TargetProfi
 					latencySamples = append(latencySamples, apiResp.Latency)
 				}
 			} else {
-				body, latency, apiErr := fetcher(hash, profile.APIURL)
+				res, apiErr := fetcher(hash, profile.APIURL)
 				if apiErr == nil {
 					result.APIReachable = true
-					_ = body
-					latencySamples = append(latencySamples, latency)
+					latencySamples = append(latencySamples, res.Latency)
 				}
 			}
 		}

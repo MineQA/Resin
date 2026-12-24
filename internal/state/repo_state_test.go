@@ -89,6 +89,7 @@ func TestMigrateStateDB_AddsEnabledToExistingEndpoints(t *testing.T) {
 			id TEXT PRIMARY KEY,
 			regex_filters_json TEXT NOT NULL DEFAULT '[]'
 		);
+		CREATE TABLE subscriptions (id TEXT PRIMARY KEY);
 		CREATE TABLE endpoints (
 			id TEXT PRIMARY KEY,
 			port INTEGER NOT NULL UNIQUE CHECK (port BETWEEN 1 AND 65535),
@@ -137,6 +138,7 @@ func TestMigrateStateDB_ConvertsLegacyRegexFiltersToMustRules(t *testing.T) {
 			id TEXT PRIMARY KEY,
 			regex_filters_json TEXT NOT NULL DEFAULT '[]'
 		);
+		CREATE TABLE subscriptions (id TEXT PRIMARY KEY);
 		INSERT INTO platforms (id, regex_filters_json) VALUES
 			('legacy', '["^Provider/.*","!literal","\\!escaped",""]'),
 			('single', '["^Provider/.*"]'),
@@ -507,7 +509,7 @@ func TestMigrateStateDB_NormalizesLegacyRandomMissAction(t *testing.T) {
 	if dirty {
 		t.Fatalf("schema_migrations dirty=true")
 	}
-if version != stateLatestVersion {
+	if version != stateLatestVersion {
 		t.Fatalf("schema_migrations version: got %d, want %d", version, stateLatestVersion)
 	}
 	if ok, err := hasTableColumn(db, "subscriptions", "incremental_alive_nodes"); err != nil || !ok {

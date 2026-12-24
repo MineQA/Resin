@@ -418,7 +418,7 @@ func (a *resinApp) buildNetworkServers(engine *state.StateEngine) error {
 				probeTimeout = 12 * time.Second
 			}
 
-			fetcher := func(_ node.Hash, url string) ([]byte, time.Duration, error) {
+			fetcher := func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
 				ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
 				defer cancel()
 				return netutil.HTTPGetViaOutbound(ctx, ob, url, netutil.OutboundHTTPOptions{
@@ -666,6 +666,9 @@ func (a *resinApp) shutdown(ctx context.Context) {
 	log.Println("Metrics DB closed")
 
 	// 3. Stop infrastructure.
+	if a.topoRuntime.outboundMgr != nil {
+		_ = a.topoRuntime.outboundMgr.Close()
+	}
 	if a.topoRuntime.singboxBuilder != nil {
 		if err := a.topoRuntime.singboxBuilder.Close(); err != nil {
 			log.Printf("SingboxBuilder close error: %v", err)

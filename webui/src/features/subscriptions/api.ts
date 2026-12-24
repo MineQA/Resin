@@ -48,6 +48,7 @@ function normalizeSubscription(raw: ApiSubscription): Subscription {
     update_mode: normalizeUpdateMode(raw.update_mode),
     update_time: typeof raw.update_time === "string" ? raw.update_time : "",
     update_timezone: typeof raw.update_timezone === "string" ? raw.update_timezone : "",
+    default_routing_disabled: raw.default_routing_disabled === true,
     last_checked: raw.last_checked || "",
     last_updated: raw.last_updated || "",
     last_error: raw.last_error || "",

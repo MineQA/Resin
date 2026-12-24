@@ -18,9 +18,12 @@ export type Subscription = {
   healthy_node_count: number;
   ephemeral: boolean;
   incremental_alive_nodes: boolean;
+  chain_proxy: boolean;
+  chain_relay: boolean;
   ephemeral_node_evict_delay: string;
   clash_fingerprint_policy: ClashFingerprintPolicy;
   enabled: boolean;
+  default_routing_disabled: boolean;
   created_at: string;
   last_checked?: string;
   last_updated?: string;
@@ -44,8 +47,11 @@ export type SubscriptionCreateInput = {
   update_time?: string;
   update_timezone?: string;
   enabled?: boolean;
+  default_routing_disabled?: boolean;
   ephemeral?: boolean;
   incremental_alive_nodes?: boolean;
+  chain_proxy?: boolean;
+  chain_relay?: boolean;
   ephemeral_node_evict_delay?: string;
   clash_fingerprint_policy?: ClashFingerprintPolicy;
 };
@@ -59,8 +65,11 @@ export type SubscriptionUpdateInput = {
   update_time?: string;
   update_timezone?: string;
   enabled?: boolean;
+  default_routing_disabled?: boolean;
   ephemeral?: boolean;
   incremental_alive_nodes?: boolean;
+  chain_proxy?: boolean;
+  chain_relay?: boolean;
   ephemeral_node_evict_delay?: string;
   clash_fingerprint_policy?: ClashFingerprintPolicy;
 };

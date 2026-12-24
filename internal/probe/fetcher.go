@@ -9,6 +9,7 @@ import (
 	"net/http/httptrace"
 	"time"
 
+	"github.com/Resinat/Resin/internal/netutil"
 	"github.com/Resinat/Resin/internal/node"
 )
 
@@ -124,13 +125,13 @@ func DirectResponseFetcher(timeout func() time.Duration) ResponseFetcher {
 // transport provides the response body but not headers or status.
 func LegacyResponseFetcher(fetcher Fetcher) ResponseFetcher {
 	return func(hash node.Hash, url string) (FetchResponse, error) {
-		body, latency, err := fetcher(hash, url)
+		res, err := fetcher(hash, url)
 		if err != nil {
 			return FetchResponse{}, err
 		}
 		return FetchResponse{
-			Body:    body,
-			Latency: latency,
+			Body:    res.Body,
+			Latency: res.Latency,
 			// StatusCode=0, Header=nil, FinalURL="" — metadata poor.
 		}, nil
 	}
@@ -150,10 +151,10 @@ func DirectFetcher(timeout func() time.Duration) Fetcher {
 		// Disable redirect following for trace endpoint handled below.
 	}
 
-	return func(_ node.Hash, url string) ([]byte, time.Duration, error) {
+	return func(_ node.Hash, url string) (netutil.OutboundHTTPResult, error) {
 		t := timeout()
 		if t <= 0 {
-			return nil, 0, fmt.Errorf("probe: invalid timeout %v", t)
+			return netutil.OutboundHTTPResult{}, fmt.Errorf("probe: invalid timeout %v", t)
 		}
 
 		ctx, cancel := context.WithTimeout(context.Background(), t)
@@ -171,20 +172,20 @@ func DirectFetcher(timeout func() time.Duration) Fetcher {
 			http.MethodGet, url, nil,
 		)
 		if err != nil {
-			return nil, 0, fmt.Errorf("probe: create request: %w", err)
+			return netutil.OutboundHTTPResult{}, fmt.Errorf("probe: create request: %w", err)
 		}
 
 		requestStart := time.Now()
 		resp, err := transport.RoundTrip(req)
 		if err != nil {
-			return nil, 0, fmt.Errorf("probe: do request: %w", err)
+			return netutil.OutboundHTTPResult{}, fmt.Errorf("probe: do request: %w", err)
 		}
 		requestDone := time.Now()
 		defer resp.Body.Close()
 
 		body, err := io.ReadAll(resp.Body)
 		if err != nil {
-			return nil, 0, fmt.Errorf("probe: read body: %w", err)
+			return netutil.OutboundHTTPResult{}, fmt.Errorf("probe: read body: %w", err)
 		}
 
 		// Prefer TLS handshake latency. If there is no handshake event (for
@@ -199,6 +200,6 @@ func DirectFetcher(timeout func() time.Duration) Fetcher {
 			latency = time.Nanosecond
 		}
 
-		return body, latency, nil
+		return netutil.OutboundHTTPResult{Body: body, Latency: latency}, nil
 	}
 }
