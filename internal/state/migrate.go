@@ -309,19 +309,17 @@ func prepareForkStateBaseline(db *sql.DB, driver migratedb.Driver) error {
 		return nil
 	}
 
-	// Versions 7-13 of this branch never shipped in the fork.
-	for _, name := range []string{
-		"000007_export_tokens.up.sql",
-		"000008_platforms_add_protocol_filters.up.sql",
-		"000009_subscriptions_add_clash_fingerprint_policy.up.sql",
-		"000010_platforms_add_quality_filters.up.sql",
-		"000011_platforms_add_quality_cloudflare_statuses.up.sql",
-		"000012_rule_profiles.up.sql",
-		"000013_subscriptions_add_update_schedule.up.sql",
-	} {
-		if err := execMigrationFile(db, stateMigrationsPath+"/"+name); err != nil {
-			return err
-		}
+	// Build the complete rebase plan before touching the database so every
+	// step, including the version stamp, commits or rolls back as one unit.
+	paths := []string{
+		// Versions 7-13 of this branch never shipped in the fork.
+		stateMigrationsPath + "/000007_export_tokens.up.sql",
+		stateMigrationsPath + "/000008_platforms_add_protocol_filters.up.sql",
+		stateMigrationsPath + "/000009_subscriptions_add_clash_fingerprint_policy.up.sql",
+		stateMigrationsPath + "/000010_platforms_add_quality_filters.up.sql",
+		stateMigrationsPath + "/000011_platforms_add_quality_cloudflare_statuses.up.sql",
+		stateMigrationsPath + "/000012_rule_profiles.up.sql",
+		stateMigrationsPath + "/000013_subscriptions_add_update_schedule.up.sql",
 	}
 
 	// Finish the fork's own steps that the recorded version predates.
@@ -330,36 +328,28 @@ func prepareForkStateBaseline(db *sql.DB, driver migratedb.Driver) error {
 		return err
 	}
 	if !hasEndpointsEnabled {
-		if err := execMigrationFile(db, stateMigrationsPath+"/000015_endpoints_add_enabled.up.sql"); err != nil {
-			return err
-		}
+		paths = append(paths, stateMigrationsPath+"/000015_endpoints_add_enabled.up.sql")
 	}
 	// Fork version 9 converted legacy regex filters; version 8 and earlier
 	// have not run it yet.
 	if version < 9 {
-		if err := execMigrationFile(db, stateMigrationsPath+"/000016_platform_regex_filter_rules.up.sql"); err != nil {
-			return err
-		}
+		paths = append(paths, stateMigrationsPath+"/000016_platform_regex_filter_rules.up.sql")
 	}
 	hasChainProxy, err := hasTableColumn(db, "subscriptions", "chain_proxy")
 	if err != nil {
 		return err
 	}
 	if !hasChainProxy {
-		if err := execMigrationFile(db, stateMigrationsPath+"/000017_subscription_chain_proxy.up.sql"); err != nil {
-			return err
-		}
+		paths = append(paths, stateMigrationsPath+"/000017_subscription_chain_proxy.up.sql")
 	}
 	hasDefaultRoutingDisabled, err := hasTableColumn(db, "subscriptions", "default_routing_disabled")
 	if err != nil {
 		return err
 	}
 	if !hasDefaultRoutingDisabled {
-		if err := execMigrationFile(db, stateMigrationsPath+"/000018_subscription_default_routing.up.sql"); err != nil {
-			return err
-		}
+		paths = append(paths, stateMigrationsPath+"/000018_subscription_default_routing.up.sql")
 	}
-	return setMigrationVersion(driver, stateLatestVersion)
+	return applyMigrationBatch(db, paths, stateLatestVersion)
 }
 
 // prepareLegacyCacheBaseline rebases cache databases created by Resinat fork
@@ -387,24 +377,57 @@ func prepareLegacyCacheBaseline(db *sql.DB, driver migratedb.Driver) error {
 	if !hasChainProxy {
 		return nil
 	}
-	for _, name := range []string{
-		"000003_node_quality.up.sql",
-		"000004_node_quality_scoring_metadata.up.sql",
-	} {
-		if err := execMigrationFile(db, cacheMigrationsPath+"/"+name); err != nil {
-			return err
-		}
-	}
-	return setMigrationVersion(driver, cacheLatestVersion)
+	return applyMigrationBatch(db, []string{
+		cacheMigrationsPath + "/000003_node_quality.up.sql",
+		cacheMigrationsPath + "/000004_node_quality_scoring_metadata.up.sql",
+	}, cacheLatestVersion)
 }
 
-func execMigrationFile(db *sql.DB, path string) error {
+type sqlExecer interface {
+	Exec(query string, args ...any) (sql.Result, error)
+}
+
+func execMigrationFile(db sqlExecer, path string) error {
 	stmt, err := migrationsFS.ReadFile(path)
 	if err != nil {
 		return fmt.Errorf("read migration %s: %w", path, err)
 	}
 	if _, err := db.Exec(string(stmt)); err != nil {
 		return fmt.Errorf("apply migration %s: %w", path, err)
+	}
+	return nil
+}
+
+// applyMigrationBatch applies pre-rebased migrations and stamps the resulting
+// version in one SQLite transaction. A failure at any step leaves both the
+// schema and schema_migrations untouched, so the next startup can retry from
+// the old version instead of encountering half-applied ALTER TABLEs.
+func applyMigrationBatch(db *sql.DB, paths []string, version int) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin migration batch version=%d: %w", version, err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	for _, path := range paths {
+		if err := execMigrationFile(tx, path); err != nil {
+			return err
+		}
+	}
+	// Write the version through the transaction rather than driver.SetVersion:
+	// the driver has its own connection, so calling it here would commit the
+	// stamp outside this transaction.
+	if _, err := tx.Exec(`DELETE FROM schema_migrations`); err != nil {
+		return fmt.Errorf("reset migration version: %w", err)
+	}
+	if _, err := tx.Exec(
+		`INSERT INTO schema_migrations (version, dirty) VALUES (?, 0)`,
+		version,
+	); err != nil {
+		return fmt.Errorf("stamp migration version=%d: %w", version, err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit migration batch version=%d: %w", version, err)
 	}
 	return nil
 }

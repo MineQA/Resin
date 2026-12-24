@@ -207,3 +207,51 @@ func TestMigrateCacheDB_RebasesForkDatabase(t *testing.T) {
 		t.Fatalf("fork cache rows: %v, error=%v", nodes, err)
 	}
 }
+
+func TestApplyMigrationBatch_RollsBackSchemaAndVersionOnFailure(t *testing.T) {
+	dir := t.TempDir()
+	db, err := OpenDB(dir + "/state.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := ensureStateBaseSchema(db); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(
+		`CREATE TABLE schema_migrations (version uint64 NOT NULL PRIMARY KEY, dirty bool NOT NULL);
+		 INSERT INTO schema_migrations (version, dirty) VALUES (6, 0);`,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	// The first migration is valid and the second cannot be read. Neither its
+	// DDL nor the version stamp may survive the failed batch.
+	err = applyMigrationBatch(db, []string{
+		stateMigrationsPath + "/000007_export_tokens.up.sql",
+		stateMigrationsPath + "/999999_missing.up.sql",
+	}, stateLatestVersion)
+	if err == nil {
+		t.Fatal("expected migration batch to fail on the missing migration")
+	}
+	if exists, inspectErr := hasTable(db, "export_tokens"); inspectErr != nil || exists {
+		t.Fatalf("export_tokens survived a failed batch: exists=%v error=%v", exists, inspectErr)
+	}
+	var version int
+	if err := db.QueryRow("SELECT version FROM schema_migrations").Scan(&version); err != nil || version != 6 {
+		t.Fatalf("schema version changed after failed batch: version=%d error=%v", version, err)
+	}
+
+	// With the bad entry removed, the retry starts from the untouched v6 schema.
+	if err := applyMigrationBatch(db, []string{
+		stateMigrationsPath + "/000007_export_tokens.up.sql",
+	}, stateVersionAddExportTokens); err != nil {
+		t.Fatalf("retry migration batch: %v", err)
+	}
+	if exists, err := hasTable(db, "export_tokens"); err != nil || !exists {
+		t.Fatalf("export_tokens exists=%v error=%v after retry", exists, err)
+	}
+	if err := db.QueryRow("SELECT version FROM schema_migrations").Scan(&version); err != nil || version != stateVersionAddExportTokens {
+		t.Fatalf("schema version after retry=%d error=%v", version, err)
+	}
+}
